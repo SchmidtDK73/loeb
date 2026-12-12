@@ -142,14 +142,14 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 
 /* Historik */
 .totals .big { font: 800 44px/1 var(--round); }
-.totals .grid { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
+.totals .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; }
 .totals .grid b { font: 700 18px var(--round); display: block; }
 .totals .grid small { font-size: 12px; opacity: .85; }
 .section-h { color: var(--muted); font-size: 15px; font-weight: 600; margin: 22px 6px 8px; }
 .thumb { width: 58px; height: 58px; border-radius: 14px; background: rgba(255,115,51,.1); flex: none; display: grid; place-items: center; }
 .thumb svg { width: 42px; height: 42px; }
 .run-row .meta { color: var(--muted); font-size: 12px; }
-.run-row .nums { display: flex; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.run-row .nums { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .empty { text-align: center; color: var(--muted); padding: 80px 20px; }
 .empty .ic { font-size: 44px; }
 .detail-map { height: 46vh; border-radius: 20px; overflow: hidden; }
@@ -157,6 +157,12 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 
 /* Talfelter */
 .stats { display: flex; gap: 10px; }
+.stats.four { display: grid; grid-template-columns: 1fr 1fr; }
+.weight { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.weight > span { margin-right: 4px; }
+.weight small { font-size: 12px; }
+.weight b { color: var(--text, inherit); font: 700 16px var(--round); min-width: 52px; text-align: center; }
+.weight .mini { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--card); color: inherit; font-size: 18px; line-height: 1; }
 .tile { flex: 1; padding: 14px; border-radius: 18px; background: var(--card2); min-width: 0; }
 .stack .tile, .detail .tile { background: var(--card); }
 .tile small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
