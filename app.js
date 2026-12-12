@@ -66,7 +66,11 @@ function summary(w) {
 // ---------- Data ----------
 const KEY = "loeb.v1";
 const DB = Object.assign({ runs: [], completed: [], target: 5 }, JSON.parse(localStorage.getItem(KEY) || "{}"));
-const save = () => localStorage.setItem(KEY, JSON.stringify(DB));
+const save = () => {
+  localStorage.setItem(KEY, JSON.stringify(DB));
+  // Gennemførte træninger og km-mål til Løb på Apple Watch (via iPhone-appen)
+  if (window.loebNative && loebNative.watchSync) loebNative.watchSync(DB.completed, DB.target);
+};
 const isDone = (w) => DB.completed.includes(w.id);
 function setDone(w, on) {
   DB.completed = DB.completed.filter((id) => id !== w.id);
@@ -509,7 +513,7 @@ function viewHistory() {
     <div class="section-h">Løbeture</div>
     <div class="card">${DB.runs.map((r) => `<button class="row run-row" data-runid="${r.id}">
       <span class="thumb">${routeSVG(r.route)}</span>
-      <span class="main"><b>${esc(r.title)}</b><span class="meta">${fmt.date(r.date)}</span>
+      <span class="main"><b>${esc(r.title)}</b><span class="meta">${r.watch ? "⌚ " : ""}${fmt.date(r.date)}</span>
       <span class="nums"><span><b>${fmt.km(r.distance)}</b> km</span><span>${fmt.clock(r.duration)}</span><span>${fmt.pace(paceOf(r))} /km</span></span></span>
       <span class="arrow">›</span></button>`).join("")}</div>`];
 }
@@ -548,6 +552,23 @@ $("view").addEventListener("click", (e) => {
 });
 
 App.render();
+
+// Løbeture fra Apple Watch: lægges i historikken, og gennemførte træninger markeres
+window.__loebWatchRuns = (runs) => {
+  const ids = [];
+  for (const r of runs) {
+    ids.push(r.id);
+    if (!DB.runs.some((x) => x.id === r.id)) {
+      DB.runs.push({ id: r.id, date: r.date, title: r.title, distance: Math.round(r.distance), duration: Math.round(r.duration), route: r.route || [], watch: true });
+    }
+    if (r.completed && r.workoutID && !DB.completed.includes(r.workoutID)) DB.completed.push(r.workoutID);
+  }
+  DB.runs.sort((a, b) => b.date - a.date);
+  save();
+  if (!RunUI.s) App.render();
+  loebNative.watchAck(ids);
+};
+if (window.loebNative && loebNative.watchSync) loebNative.watchSync(DB.completed, DB.target);
 
 // Service worker: virker offline og kan lægges på hjemmeskærmen
 if ("serviceWorker" in navigator && location.hostname !== "localhost") navigator.serviceWorker.register("sw.js").catch(() => {});
