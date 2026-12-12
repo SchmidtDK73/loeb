@@ -103,6 +103,9 @@ function routeSVG(route) {
 const tile = (label, value, unit = "") => `<div class="tile"><small>${label}</small><b>${value}</b>${unit ? `<span>${unit}</span>` : ""}</div>`;
 
 // ---------- Stemme ----------
+// Kører webappen i iPhone-appen, giver den rigtig GPS og stemme i baggrunden
+const NATIVE = window.loebNative || null;
+
 const Speaker = {
   voice: null,
   pick() {
@@ -112,14 +115,17 @@ const Speaker = {
     this.voice = vs.sort((a, b) => score(a) - score(b))[0] || null;
   },
   say(text) {
+    if (NATIVE) return NATIVE.say(text);
     if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     if (this.voice) u.voice = this.voice;
     u.lang = this.voice ? this.voice.lang : "en-US";
     speechSynthesis.speak(u);
   },
+  // Beskeder under løbet: i iPhone-appen siges de af appen selv (Coach), også med slukket skærm
+  cue(text) { if (!NATIVE) this.say(text); },
   // iOS kræver, at stemmen "låses op" af et tryk
-  unlock() { if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("")); },
+  unlock() { if (NATIVE) return; if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("")); },
 };
 if ("speechSynthesis" in window) { Speaker.pick(); speechSynthesis.onvoiceschanged = () => Speaker.pick(); }
 
@@ -131,7 +137,7 @@ class Tracker {
     this.watch = navigator.geolocation.watchPosition((p) => this.handle(p), (e) => {
       if (e.code === 1) this.denied = true;
       this.onUpdate();
-    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000, baggrund: true });
   }
   start() { this.distance = 0; this.route = []; this.last = null; this.paused = false; }
   pause() { this.paused = true; this.last = null; }
@@ -188,29 +194,56 @@ class Session {
     this.tracker.start();
     WakeLock.on();
     this.timer = setInterval(() => this.tick(), 500);
+    if (NATIVE) NATIVE.coach("start", this.nativeCues());
     if (this.workout) Speaker.say(`${this.workout.plan.spoken} plan, week ${this.workout.week}, workout ${this.workout.day}. ${segSpoken(this.segments[0])}`);
     else Speaker.say(`Run started. Your goal is ${fmt.spokenKm(this.mode.km)}. Have a great run!`);
   }
   pause() {
     if (this.state !== "running") return;
     this.acc += (Date.now() - this.resumedAt) / 1000; this.resumedAt = null; this.elapsed = this.acc;
-    this.tracker.pause(); this.state = "paused"; Speaker.say("Paused.");
+    this.tracker.pause(); this.state = "paused"; if (NATIVE) NATIVE.coach("pause"); Speaker.say("Paused.");
   }
   resume() {
     if (this.state !== "paused") return;
-    this.resumedAt = Date.now(); this.tracker.resume(); this.state = "running"; Speaker.say("Resuming.");
+    this.resumedAt = Date.now(); this.tracker.resume(); this.state = "running"; if (NATIVE) NATIVE.coach("resume"); Speaker.say("Resuming.");
   }
   finish() {
     if (this.resumedAt) this.acc += (Date.now() - this.resumedAt) / 1000;
     this.resumedAt = null; this.elapsed = this.acc; this.state = "finished";
     clearInterval(this.timer); this.tracker.stop(); WakeLock.off();
+    if (NATIVE) NATIVE.coach("stop");
     const rec = { id: Date.now().toString(36), date: this.startDate || Date.now(), title: this.title,
       distance: Math.round(this.distance), duration: Math.round(this.elapsed), route: this.tracker.route };
     if (rec.duration >= 10) { DB.runs.unshift(rec); save(); }
     if (this.workout && this.completed) setDone(this.workout, true);
     return rec;
   }
-  cancel() { clearInterval(this.timer); this.tracker.stop(); WakeLock.off(); if (window.speechSynthesis) speechSynthesis.cancel(); }
+  cancel() {
+    clearInterval(this.timer); this.tracker.stop(); WakeLock.off();
+    if (NATIVE) NATIVE.coach("stop", { quiet: true }); else if (window.speechSynthesis) speechSynthesis.cancel();
+  }
+
+  // Alle beskeder under løbet, til iPhone-appen (tid i sekunder, distance i meter)
+  nativeCues() {
+    const time = [], dist = [];
+    if (this.workout) {
+      const segs = this.segments, total = this.workout.total;
+      segs.forEach((s, i) => {
+        if (i > 0) time.push({ at: this.segStart(i), text: segSpoken(s) });
+        const next = segs[i + 1];
+        if (next && next.kind !== "cooldown" && s.sec > 15)
+          time.push({ at: this.segStart(i + 1) - 10, text: next.kind === "run" ? "Get ready to run in 10 seconds." : "Get ready to walk in 10 seconds." });
+      });
+      time.push({ at: total / 2, text: "You're halfway through the workout. Keep it up!" });
+      time.push({ at: total, text: "Workout complete. Well done!" });
+    } else {
+      const t = this.target;
+      for (let k = 1; k * 1000 <= Math.max(t, 1000) * 3 && k <= 200; k++) dist.push({ at: k * 1000, text: `${fmt.spokenKm(k)}. Pace {pace}.` });
+      dist.push({ at: t / 2, text: `You're halfway there! ${fmt.spokenKm(t / 2000)} to go.` });
+      dist.push({ at: t + 0.01, text: `Congratulations! You reached your goal of ${fmt.spokenKm(t / 1000)} in {time}.` });
+    }
+    return { time, dist };
+  }
 
   tick() {
     if (this.state !== "running") return;
@@ -222,26 +255,26 @@ class Session {
     const km = Math.floor(this.distance / 1000);
     if (km > this.kmSaid) {
       this.kmSaid = km;
-      if (!this.workout) Speaker.say(`${fmt.spokenKm(km)}.${this.pace ? ` Pace ${fmt.spokenPace(this.pace)}.` : ""}`);
+      if (!this.workout) Speaker.cue(`${fmt.spokenKm(km)}.${this.pace ? ` Pace ${fmt.spokenPace(this.pace)}.` : ""}`);
     }
     if (this.target && !this.halfSaid && this.distance >= this.target / 2 && this.distance < this.target) {
       this.halfSaid = true;
-      Speaker.say(`You're halfway there! ${fmt.spokenKm((this.target - this.distance) / 1000)} to go.`);
+      Speaker.cue(`You're halfway there! ${fmt.spokenKm((this.target - this.distance) / 1000)} to go.`);
     }
     if (this.target && !this.reached && this.distance >= this.target) {
       this.reached = true;
-      Speaker.say(`Congratulations! You reached your goal of ${fmt.spokenKm(this.target / 1000)} in ${fmt.spokenDur(Math.round(this.elapsed))}.`);
+      Speaker.cue(`Congratulations! You reached your goal of ${fmt.spokenKm(this.target / 1000)} in ${fmt.spokenDur(Math.round(this.elapsed))}.`);
     }
   }
   checkSegments() {
     if (!this.workout || this.completed) return;
     if (!this.halfSaid && this.elapsed >= this.workout.total / 2) {
-      this.halfSaid = true; Speaker.say("You're halfway through the workout. Keep it up!");
+      this.halfSaid = true; Speaker.cue("You're halfway through the workout. Keep it up!");
     }
     const next = this.segments[this.seg + 1];
     if (this.remaining <= 10 && this.remaining > 2 && this.warned !== this.seg && next) {
       this.warned = this.seg;
-      if (next.kind !== "cooldown") Speaker.say(next.kind === "run" ? "Get ready to run in 10 seconds." : "Get ready to walk in 10 seconds.");
+      if (next.kind !== "cooldown") Speaker.cue(next.kind === "run" ? "Get ready to run in 10 seconds." : "Get ready to walk in 10 seconds.");
     }
     let i = 0;
     while (i < this.segments.length && this.elapsed >= this.segStart(i + 1)) i++;
@@ -249,10 +282,11 @@ class Session {
     this.seg = i;
     if (i >= this.segments.length) {
       this.completed = true;
-      Speaker.say("Workout complete. Well done!");
+      this.acc = this.workout.total; this.resumedAt = null;
+      Speaker.cue("Workout complete. Well done!");
       this.finish(); RunUI.render();
     } else {
-      Speaker.say(segSpoken(this.segments[i]));
+      Speaker.cue(segSpoken(this.segments[i]));
       RunUI.render();
     }
   }
