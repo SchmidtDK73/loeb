@@ -463,8 +463,8 @@ function viewRun() {
     </div>
     <div class="chips">${quick.map((k) => `<button class="chip${DB.target === k ? " on" : ""}" data-km="${k}">${fmt.target(k)}</button>`).join("")}</div>
     <div class="estimate">⏱ Ca. <b>${Math.round((DB.target * typical) / 60)} min</b> ved ${fmt.pace(typical)} min/km · 🔥 ca. <b>${Math.round(kcalFor(DB.target * 1000, DB.target * typical))} kcal</b></div>
-    <div class="weight"><span>Din vægt <small>(til kalorier)</small></span>
-      <button class="mini" data-act="wminus" aria-label="Mindre vægt">−</button><b>${DB.weight} kg</b><button class="mini" data-act="wplus" aria-label="Mere vægt">+</button></div>
+    <label class="weight"><span>Din vægt <small>(til kalorier)</small></span>
+      <input id="weightInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${DB.weight.toLocaleString(DA)}" aria-label="Din vægt i kg"><b>kg</b></label>
     <div style="height:90px"></div>
     <div class="sticky-cta"><button class="btn-primary" data-act="startFree">▶ Start løb</button></div>`];
 }
@@ -562,8 +562,6 @@ $("view").addEventListener("click", (e) => {
   const d = t.dataset;
   if (d.act === "minus") { DB.target = Math.max(0.5, DB.target - 0.5); save(); App.render(); }
   if (d.act === "plus") { DB.target = Math.min(100, DB.target + 0.5); save(); App.render(); }
-  if (d.act === "wminus") { DB.weight = Math.max(30, DB.weight - 1); save(); App.render(); }
-  if (d.act === "wplus") { DB.weight = Math.min(200, DB.weight + 1); save(); App.render(); }
   if (d.km) { DB.target = +d.km; save(); App.render(); }
   if (d.act === "startFree") RunUI.open(new Session({ type: "free", km: DB.target }));
   if (d.plan) { App.open.has(d.plan) ? App.open.delete(d.plan) : App.open.add(d.plan); App.render(); }
@@ -573,6 +571,15 @@ $("view").addEventListener("click", (e) => {
   if (d.runid) App.push(pageRun(DB.runs.find((r) => r.id === d.runid)));
   if (d.delete && confirm("Slet denne løbetur?")) { DB.runs = DB.runs.filter((r) => r.id !== d.delete); save(); App.back(); }
 });
+
+// Vægt: skrives i feltet og gemmes, når man trykker færdig eller forlader feltet
+$("view").addEventListener("change", (e) => {
+  if (e.target.id !== "weightInput") return;
+  const kg = parseFloat(e.target.value.replace(",", "."));
+  if (kg >= 25 && kg <= 250) { DB.weight = Math.round(kg * 10) / 10; save(); }
+  App.render();
+});
+$("view").addEventListener("keydown", (e) => { if (e.target.id === "weightInput" && e.key === "Enter") e.target.blur(); });
 
 App.render();
 

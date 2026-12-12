@@ -161,8 +161,10 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 .weight { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .weight > span { margin-right: 4px; }
 .weight small { font-size: 12px; }
-.weight b { color: var(--text, inherit); font: 700 16px var(--round); min-width: 52px; text-align: center; }
-.weight .mini { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--card); color: inherit; font-size: 18px; line-height: 1; }
+.weight b { color: var(--text); font: 700 16px var(--round); margin-left: -4px; }
+.weight input { width: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  color: var(--text); font: 700 16px var(--round); text-align: center; }
+.weight input:focus { outline: 2px solid #ff7333; border-color: transparent; }
 .tile { flex: 1; padding: 14px; border-radius: 18px; background: var(--card2); min-width: 0; }
 .stack .tile, .detail .tile { background: var(--card); }
 .tile small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
