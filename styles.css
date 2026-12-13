@@ -56,6 +56,12 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 }
 .btn-primary:active { transform: scale(.97); }
 .btn-primary.goal { background: var(--g-goal); box-shadow: 0 8px 20px rgba(51,199,115,.35); }
+.btn-primary.walk { background: var(--g-walk); box-shadow: 0 8px 20px rgba(30,150,230,.35); }
+.chip.walk.on { background: var(--g-walk); }
+.seg { display: flex; margin: 4px auto 18px; padding: 4px; border-radius: 999px; background: var(--card); max-width: 260px; }
+.seg button { flex: 1; padding: 9px 0; border-radius: 999px; font: 600 16px var(--round); color: var(--muted); }
+.seg button.on { background: var(--g-run); color: #fff; }
+.seg button.on.walk { background: var(--g-walk); }
 .btn-primary.ten { background: var(--g-ten); box-shadow: 0 8px 20px rgba(100,100,250,.35); }
 .btn-primary[disabled] { opacity: .4; }
 .sticky-cta { position: fixed; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 62px); padding: 10px 20px; z-index: 15; max-width: 640px; margin: 0 auto; }
@@ -69,6 +75,7 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 .dial-title { text-align: center; font: 700 22px var(--round); margin: 28px 0 14px; }
 .dial { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .step { width: 52px; height: 52px; border-radius: 50%; background: var(--card); color: var(--run); font: 700 28px/1 var(--round); display: grid; place-items: center; }
+.step.walk { color: var(--walk2); }
 .ring { position: relative; width: 200px; height: 200px; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring .track { stroke: var(--fill); }

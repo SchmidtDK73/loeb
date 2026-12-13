@@ -65,7 +65,7 @@ function summary(w) {
 
 // ---------- Data ----------
 const KEY = "loeb.v1";
-const DB = Object.assign({ runs: [], completed: [], target: 5, weight: 75 }, JSON.parse(localStorage.getItem(KEY) || "{}"));
+const DB = Object.assign({ runs: [], completed: [], target: 5, weight: 75, activity: "run" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
 const save = () => {
   localStorage.setItem(KEY, JSON.stringify(DB));
   // Gennemførte træninger og km-mål til Løb på Apple Watch (via iPhone-appen)
@@ -81,13 +81,13 @@ const nextWorkout = (p) => p.workouts.find((w) => !isDone(w));
 const doneCount = (p) => p.workouts.filter(isDone).length;
 const paceOf = (r) => (r.distance > 50 ? r.duration / (r.distance / 1000) : null);
 // Forbrændte kalorier, anslået: løb ≈ 1 kcal pr. kg pr. km, gang (langsommere end ca. 8:45 min/km) ≈ 0,55
-const kcalFor = (meters, seconds) => {
+const kcalFor = (meters, seconds, walk = false) => {
   if (meters <= 0) return 0;
-  const walking = seconds > 0 && meters / seconds < 1.9;
+  const walking = walk || (seconds > 0 && meters / seconds < 1.9);
   return DB.weight * (meters / 1000) * (walking ? 0.55 : 1);
 };
 // Gemte ture har deres kalorier; ældre ture regnes ud fra gennemsnitstempoet
-const kcalOf = (r) => (r.kcal != null ? r.kcal : Math.round(kcalFor(r.distance, r.duration)));
+const kcalOf = (r) => (r.kcal != null ? r.kcal : Math.round(kcalFor(r.distance, r.duration, r.walk)));
 
 // ---------- Små grafiske dele ----------
 function ringSVG(progress, { stroke = 16, grad = "gRun", size = 200 } = {}) {
@@ -102,15 +102,15 @@ function segBar(segments, current) {
   return `<div class="segbar">${segments.map((s, i) =>
     `<i class="${s.kind}${current != null && i < current ? " past" : ""}${i === current ? " cur" : ""}" style="flex:${s.sec / total}"></i>`).join("")}</div>`;
 }
-function routeSVG(route) {
-  if (!route || route.length < 2) return `<span style="font-size:22px">🏃</span>`;
+function routeSVG(route, walk) {
+  if (!route || route.length < 2) return `<span style="font-size:22px">${walk ? "🚶" : "🏃"}</span>`;
   const lats = route.map((p) => p[0]), lons = route.map((p) => p[1]);
   const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLon = Math.min(...lons), maxLon = Math.max(...lons);
   const xs = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
   const w = Math.max((maxLon - minLon) * xs, 1e-9), h = Math.max(maxLat - minLat, 1e-9), s = 40 / Math.max(w, h);
   const ox = (42 - w * s) / 2, oy = (42 - h * s) / 2;
   const pts = route.map((p) => `${(ox + (p[1] - minLon) * xs * s).toFixed(1)},${(oy + (maxLat - p[0]) * s).toFixed(1)}`).join(" ");
-  return `<svg viewBox="0 0 42 42"><polyline points="${pts}" fill="none" stroke="url(#gRun)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `<svg viewBox="0 0 42 42"><polyline points="${pts}" fill="none" stroke="url(#${walk ? "gWalk" : "gRun"})" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 const tile = (label, value, unit = "") => `<div class="tile"><small>${label}</small><b>${value}</b>${unit ? `<span>${unit}</span>` : ""}</div>`;
 
@@ -183,13 +183,14 @@ class Session {
     this.workout = mode.type === "plan" ? mode.workout : null;
     this.segments = this.workout ? this.workout.segments : [];
     this.target = mode.type === "free" ? mode.km * 1000 : null;
+    this.walk = mode.type === "free" && !!mode.walk; // gåtur i stedet for løb
     this.state = "ready";
     this.acc = 0; this.resumedAt = null; this.elapsed = 0; this.seg = 0;
     this.kcal = 0; this.kD = 0; this.kT = 0;
     this.kmSaid = 0; this.halfSaid = false; this.warned = -1; this.reached = false; this.completed = false;
     this.tracker = new Tracker((gps) => RunUI.update(gps));
   }
-  get title() { return this.workout ? this.workout.fullTitle : `${fmt.target(this.mode.km)} km løb`; }
+  get title() { return this.workout ? this.workout.fullTitle : `${fmt.target(this.mode.km)} km ${this.walk ? "gåtur" : "løb"}`; }
   get distance() { return this.tracker.distance; }
   get pace() { return this.distance > 50 ? this.elapsed / (this.distance / 1000) : null; }
   segStart(i) { return this.segments.slice(0, i).reduce((a, s) => a + s.sec, 0); }
@@ -209,6 +210,7 @@ class Session {
     this.timer = setInterval(() => this.tick(), 500);
     if (NATIVE) NATIVE.coach("start", this.nativeCues());
     if (this.workout) Speaker.say(`${this.workout.plan.spoken} plan, week ${this.workout.week}, workout ${this.workout.day}. ${segSpoken(this.segments[0])}`);
+    else if (this.walk) Speaker.say(`Walk started. Your goal is ${fmt.spokenKm(this.mode.km)}. Enjoy your walk!`);
     else Speaker.say(`Run started. Your goal is ${fmt.spokenKm(this.mode.km)}. Have a great run!`);
   }
   pause() {
@@ -228,6 +230,7 @@ class Session {
     this.burn();
     const rec = { id: Date.now().toString(36), date: this.startDate || Date.now(), title: this.title,
       distance: Math.round(this.distance), duration: Math.round(this.elapsed), kcal: Math.round(this.kcal), route: this.tracker.route };
+    if (this.walk) rec.walk = true;
     if (rec.duration >= 10) { DB.runs.unshift(rec); save(); }
     if (this.workout && this.completed) setDone(this.workout, true);
     return rec;
@@ -269,7 +272,7 @@ class Session {
   // Lægger kalorier til for strækningen siden sidst (tempoet afgør, om det er løb eller gang)
   burn() {
     const dd = this.distance - this.kD, dt = this.elapsed - this.kT;
-    if (dd > 0) this.kcal += kcalFor(dd, dt);
+    if (dd > 0) this.kcal += kcalFor(dd, dt, this.walk);
     this.kD = this.distance; this.kT = this.elapsed;
   }
   checkKm() {
@@ -338,7 +341,7 @@ const RunUI = {
     }
     if (this.line) this.line.remove();
     if (this.dot) this.dot.remove();
-    this.line = L.polyline([], { color: "#ff4f55", weight: 6, lineCap: "round", lineJoin: "round" }).addTo(this.map);
+    this.line = L.polyline([], { color: session.walk ? "#1fa3e0" : "#ff4f55", weight: 6, lineCap: "round", lineJoin: "round" }).addTo(this.map);
     this.dot = null;
     setTimeout(() => this.map.invalidateSize(), 50);
     session.tracker.prepare();
@@ -354,7 +357,7 @@ const RunUI = {
     $("runClose").classList.toggle("hidden", s.state !== "ready");
     $("runSeg").innerHTML = s.workout && s.state !== "finished" ? segBar(s.segments, s.seg) : "";
     const c = $("runControls");
-    if (s.state === "ready") c.innerHTML = `<button class="btn-primary${s.workout && s.workout.planID === "10k" ? " ten" : ""}" data-run="start"${s.tracker.denied ? " disabled" : ""}>▶ ${s.tracker.signal ? "Start" : "Start uden GPS-signal"}</button>`;
+    if (s.state === "ready") c.innerHTML = `<button class="btn-primary${s.workout && s.workout.planID === "10k" ? " ten" : s.walk ? " walk" : ""}" data-run="start"${s.tracker.denied ? " disabled" : ""}>▶ ${s.tracker.signal ? "Start" : "Start uden GPS-signal"}</button>`;
     else if (s.state === "running") c.innerHTML = `<button class="round" data-run="pause"><i>❚❚</i>Pause</button><button class="round stop" data-run="stop"><i>■</i>Stop</button>`;
     else if (s.state === "paused") c.innerHTML = `<button class="round go" data-run="resume"><i>▶</i>Fortsæt</button><button class="round stop" data-run="stop"><i>■</i>Stop</button>`;
     else c.innerHTML = `<button class="btn-primary goal" data-run="done">Færdig</button>`;
@@ -386,7 +389,7 @@ const RunUI = {
         <div class="prog"><i style="width:${(s.state === "ready" ? 0 : s.segProgress) * 100}%"></i></div>
         <div class="ft"><span>${segTitle[seg.kind]}</span>${next ? `<span>Næste: ${next.kind === "run" ? "løb" : "gå"} ${fmt.short(next.sec)}</span>` : ""}</div></div>`;
     } else {
-      main = `<div class="ring">${ringSVG(s.progress, { stroke: 18, grad: s.reached ? "gGoal" : "gRun", size: 210 })}
+      main = `<div class="ring">${ringSVG(s.progress, { stroke: 18, grad: s.reached ? "gGoal" : s.walk ? "gWalk" : "gRun", size: 210 })}
         <div class="center"><div class="big-km">${fmt.km(s.distance)}</div>
         <div class="${s.reached ? "" : "muted"}" style="font-weight:600;font-size:15px;${s.reached ? "color:var(--goal)" : ""}">${s.reached ? "Mål nået! 🎉" : `af ${fmt.target(s.mode.km)} km`}</div></div></div>`;
     }
@@ -447,26 +450,29 @@ $("backBtn").addEventListener("click", () => App.back());
 function viewRun() {
   const weekStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); })();
   const week = DB.runs.filter((r) => r.date >= weekStart);
-  const paces = DB.runs.map(paceOf).filter((p) => p > 150 && p < 1200);
-  const typical = paces.length ? paces.reduce((a, b) => a + b, 0) / paces.length : 390;
+  const walk = DB.activity === "walk";
+  // Typisk tempo ud fra tidligere ture af samme slags (løb eller gåture)
+  const paces = DB.runs.filter((r) => !!r.walk === walk).map(paceOf).filter((p) => p > 150 && p < 1500);
+  const typical = paces.length ? paces.reduce((a, b) => a + b, 0) / paces.length : walk ? 630 : 390;
   const quick = [1, 3, 5, 10, 21.1];
   return ["Løb", `
     <div class="pills">
       <div class="pill"><span class="ic">🔥</span><div><b>${fmt.km(week.reduce((a, r) => a + r.distance, 0), 1)}</b><small>km denne uge</small></div></div>
       <div class="pill"><span class="ic">🏃</span><div><b>${week.length}</b><small>${week.length === 1 ? "tur" : "ture"} denne uge</small></div></div>
     </div>
-    <div class="dial-title">Hvor langt vil du løbe?</div>
+    <div class="dial-title">Hvor langt vil du ${walk ? "gå" : "løbe"}?</div>
+    <div class="seg"><button class="${walk ? "" : "on"}" data-activity="run">🏃 Løb</button><button class="walk${walk ? " on" : ""}" data-activity="walk">🚶 Gå</button></div>
     <div class="dial">
-      <button class="step" data-act="minus" aria-label="Mindre">−</button>
-      <div class="ring">${ringSVG(DB.target / 21.1)}<div class="center"><div class="big-km">${fmt.target(DB.target)}</div><div class="muted" style="font-weight:600;font-size:15px">kilometer</div></div></div>
-      <button class="step" data-act="plus" aria-label="Mere">+</button>
+      <button class="step${walk ? " walk" : ""}" data-act="minus" aria-label="Mindre">−</button>
+      <div class="ring">${ringSVG(DB.target / 21.1, { grad: walk ? "gWalk" : "gRun" })}<div class="center"><div class="big-km">${fmt.target(DB.target)}</div><div class="muted" style="font-weight:600;font-size:15px">kilometer</div></div></div>
+      <button class="step${walk ? " walk" : ""}" data-act="plus" aria-label="Mere">+</button>
     </div>
-    <div class="chips">${quick.map((k) => `<button class="chip${DB.target === k ? " on" : ""}" data-km="${k}">${fmt.target(k)}</button>`).join("")}</div>
+    <div class="chips">${quick.map((k) => `<button class="chip${walk ? " walk" : ""}${DB.target === k ? " on" : ""}" data-km="${k}">${fmt.target(k)}</button>`).join("")}</div>
     <div class="estimate">⏱ Ca. <b>${Math.round((DB.target * typical) / 60)} min</b> ved ${fmt.pace(typical)} min/km · 🔥 ca. <b>${Math.round(kcalFor(DB.target * 1000, DB.target * typical))} kcal</b></div>
     <label class="weight"><span>Din vægt <small>(til kalorier)</small></span>
       <input id="weightInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${DB.weight.toLocaleString(DA)}" aria-label="Din vægt i kg"><b>kg</b></label>
     <div style="height:90px"></div>
-    <div class="sticky-cta"><button class="btn-primary" data-act="startFree">▶ Start løb</button></div>`];
+    <div class="sticky-cta"><button class="btn-primary${walk ? " walk" : ""}" data-act="startFree">▶ Start ${walk ? "gåtur" : "løb"}</button></div>`];
 }
 
 // Planer-fanen
@@ -533,7 +539,7 @@ function viewHistory() {
       <div class="grid"><div><b>${DB.runs.length}</b><small>${DB.runs.length === 1 ? "tur" : "ture"}</small></div><div><b>${fmt.clock(dur)}</b><small>tid</small></div><div><b>${DB.runs.reduce((a, r) => a + kcalOf(r), 0).toLocaleString(DA)}</b><small>kcal</small></div><div><b>${fmt.pace(isFinite(best) ? best : null)}</b><small>bedste tempo</small></div></div></div>
     <div class="section-h">Løbeture</div>
     <div class="card">${DB.runs.map((r) => `<button class="row run-row" data-runid="${r.id}">
-      <span class="thumb">${routeSVG(r.route)}</span>
+      <span class="thumb">${routeSVG(r.route, r.walk)}</span>
       <span class="main"><b>${esc(r.title)}</b><span class="meta">${r.watch ? "⌚ " : ""}${fmt.date(r.date)}</span>
       <span class="nums"><span><b>${fmt.km(r.distance)}</b> km</span><span>${fmt.clock(r.duration)}</span><span>${fmt.pace(paceOf(r))} /km</span><span>${kcalOf(r)} kcal</span></span></span>
       <span class="arrow">›</span></button>`).join("")}</div>`];
@@ -548,7 +554,7 @@ function pageRun(r) {
     const map = L.map("detailMap", { zoomControl: false }).setView([55.68, 12.57], 13);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     if (r.route.length > 1) {
-      const line = L.polyline(r.route, { color: "#ff4f55", weight: 6, lineCap: "round" }).addTo(map);
+      const line = L.polyline(r.route, { color: r.walk ? "#1fa3e0" : "#ff4f55", weight: 6, lineCap: "round" }).addTo(map);
       L.circleMarker(r.route[0], { radius: 7, color: "#fff", weight: 3, fillColor: "#33c773", fillOpacity: 1 }).addTo(map);
       L.circleMarker(r.route[r.route.length - 1], { radius: 7, color: "#fff", weight: 3, fillColor: "#ff3d6b", fillOpacity: 1 }).addTo(map);
       map.fitBounds(line.getBounds(), { padding: [24, 24] });
@@ -563,7 +569,8 @@ $("view").addEventListener("click", (e) => {
   if (d.act === "minus") { DB.target = Math.max(0.5, DB.target - 0.5); save(); App.render(); }
   if (d.act === "plus") { DB.target = Math.min(100, DB.target + 0.5); save(); App.render(); }
   if (d.km) { DB.target = +d.km; save(); App.render(); }
-  if (d.act === "startFree") RunUI.open(new Session({ type: "free", km: DB.target }));
+  if (d.activity) { DB.activity = d.activity; save(); App.render(); }
+  if (d.act === "startFree") RunUI.open(new Session({ type: "free", km: DB.target, walk: DB.activity === "walk" }));
   if (d.plan) { App.open.has(d.plan) ? App.open.delete(d.plan) : App.open.add(d.plan); App.render(); }
   if (d.workout) App.push(pageWorkout(findWorkout(d.workout)));
   if (d.toggle) { const w = findWorkout(d.toggle); setDone(w, !isDone(w)); t.classList.toggle("on", isDone(w)); }
@@ -589,7 +596,7 @@ window.__loebWatchRuns = (runs) => {
   for (const r of runs) {
     ids.push(r.id);
     if (!DB.runs.some((x) => x.id === r.id)) {
-      DB.runs.push({ id: r.id, date: r.date, title: r.title, distance: Math.round(r.distance), duration: Math.round(r.duration), kcal: r.kcal != null ? Math.round(r.kcal) : undefined, route: r.route || [], watch: true });
+      DB.runs.push({ id: r.id, date: r.date, title: r.title, distance: Math.round(r.distance), duration: Math.round(r.duration), kcal: r.kcal != null ? Math.round(r.kcal) : undefined, walk: r.walk || undefined, route: r.route || [], watch: true });
     }
     if (r.completed && r.workoutID && !DB.completed.includes(r.workoutID)) DB.completed.push(r.workoutID);
   }
