@@ -216,3 +216,43 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 .sheet-btn.danger { color: #ff3b30; }
 .sheet-btn.muted { color: var(--muted); }
 .leaflet-container { background: var(--card2); }
+
+/* ---------- Strava-ting: mellemtider, grafer, rekorder, statistik ---------- */
+.tabbar button { width: 70px; }
+.section-h small { font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.speed-legend { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--muted); margin-top: -6px; }
+.speed-legend i { width: 26px; height: 6px; border-radius: 3px; }
+.speed-legend span { margin: 0 6px; }
+.pr-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-badges span { padding: 7px 12px; border-radius: 999px; background: rgba(255,170,0,.16); color: #b26b00; font-weight: 600; font-size: 14px; }
+@media (prefers-color-scheme: dark) { .pr-badges span { color: #ffc24d; } }
+.pr-new { margin: 4px auto 8px; padding: 6px 12px; border-radius: 999px; background: rgba(255,170,0,.18); font-weight: 700; font-size: 15px; display: table; color: #fff; }
+.splits { padding: 4px 14px; }
+.split { display: grid; grid-template-columns: 34px 52px 1fr 56px; align-items: center; gap: 10px; padding: 7px 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.split + .split { border-top: .5px solid var(--line); }
+.split.hd { font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.split span:last-child { text-align: right; color: var(--muted); font-size: 13px; }
+.split .bar { height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden; }
+.split .bar i { display: block; height: 100%; border-radius: 5px; background: var(--g-run); }
+.chart-card { padding: 12px 10px 8px; }
+.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart text { font-size: 10px; fill: var(--muted); font-family: var(--round); }
+.chart text.val { font-size: 9px; font-weight: 700; fill: var(--text); }
+.chart text.cur { fill: var(--text); font-weight: 700; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.bar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 4px 2px; font-size: 13px; }
+.bar-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.bar-legend .muted { margin-left: auto; }
+.goal-card { display: flex; align-items: center; gap: 16px; padding: 16px; }
+.ring.small { width: 96px; height: 96px; flex: none; }
+.ring.small .center b { font: 700 20px var(--round); }
+.goal-txt { flex: 1; display: grid; gap: 3px; }
+.goal-txt small { font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.goal-txt .big { font: 800 30px var(--round); }
+.goal-edit { justify-content: flex-start; margin-top: 6px; }
+.pr-row .pr-ic { font-size: 22px; }
+.pr-row .pr-time { font: 700 18px var(--round); font-variant-numeric: tabular-nums; }
+.pr-row.off { opacity: .45; }
+.highlights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.highlights .tile { background: var(--card); }
+.highlights .tile b { font-size: 22px; }
