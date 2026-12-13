@@ -256,3 +256,7 @@ main { padding: 8px 16px calc(var(--safe-bottom) + 96px); max-width: 640px; marg
 .highlights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .highlights .tile { background: var(--card); }
 .highlights .tile b { font-size: 22px; }
+
+.hero.totals.walk { background: var(--g-walk); box-shadow: 0 8px 24px rgba(30,150,230,.28); }
+.seg button[data-hist] { font-size: 15px; }
+.seg:has([data-hist]) { max-width: 320px; }

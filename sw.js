@@ -1,6 +1,6 @@
 // Service worker: app-skal caches ved installation, kortfliser caches efterhånden som de vises.
 // Hæv VERSION ved hver ændring, så telefonen henter den nye version.
-const VERSION = "v7";
+const VERSION = "v8";
 const SHELL = `loeb-shell-${VERSION}`;
 const TILES = "loeb-tiles-1";
 const MAX_TILES = 1500;

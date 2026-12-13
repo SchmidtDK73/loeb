@@ -546,19 +546,25 @@ function pageWorkout(w) {
 
 // Historik-fanen
 function viewHistory() {
-  if (!DB.runs.length) return ["Historik", `<div class="empty"><div class="ic">🏃</div><h3>Ingen løbeture endnu</h3>Dine løbeture gemmes her, når du har løbet.</div>`];
-  const dist = DB.runs.reduce((a, r) => a + r.distance, 0), dur = DB.runs.reduce((a, r) => a + r.duration, 0);
-  const best = Math.min(...DB.runs.filter((r) => r.distance >= 500).map(paceOf).filter(Boolean));
+  if (!DB.runs.length) return ["Historik", `<div class="empty"><div class="ic">🏃</div><h3>Ingen ture endnu</h3>Dine løbe- og gåture gemmes her, når du har været ude.</div>`];
+  // Filter: alle ture, kun løb eller kun gåture
+  const f = App.histFilter || "all";
+  const list = DB.runs.filter((r) => f === "all" || (f === "walk") === !!r.walk);
+  const dist = list.reduce((a, r) => a + r.distance, 0), dur = list.reduce((a, r) => a + r.duration, 0);
+  const best = Math.min(...list.filter((r) => r.distance >= 500 && (f === "walk" || !r.walk)).map(paceOf).filter(Boolean));
+  const walkF = f === "walk";
   return ["Historik", `
-    <div class="hero totals"><div class="label" style="opacity:.85">I alt</div>
+    <div class="seg"><button class="${f === "all" ? "on" : ""}" data-hist="all">Alle</button><button class="${f === "run" ? "on" : ""}" data-hist="run">🏃 Løb</button><button class="walk${walkF ? " on" : ""}" data-hist="walk">🚶 Gå</button></div>
+    <div class="hero totals${walkF ? " walk" : ""}"><div class="label" style="opacity:.85">I alt</div>
       <div><span class="big">${fmt.km(dist, 1)}</span> <span class="r" style="font-size:20px;opacity:.9">km</span></div>
-      <div class="grid"><div><b>${DB.runs.length}</b><small>${DB.runs.length === 1 ? "tur" : "ture"}</small></div><div><b>${fmt.clock(dur)}</b><small>tid</small></div><div><b>${DB.runs.reduce((a, r) => a + kcalOf(r), 0).toLocaleString(DA)}</b><small>kcal</small></div><div><b>${fmt.pace(isFinite(best) ? best : null)}</b><small>bedste tempo</small></div></div></div>
-    <div class="section-h">Løbeture</div>
-    <div class="card">${DB.runs.map((r) => `<button class="row run-row" data-runid="${r.id}">
+      <div class="grid"><div><b>${list.length}</b><small>${list.length === 1 ? "tur" : "ture"}</small></div><div><b>${fmt.clock(dur)}</b><small>tid</small></div><div><b>${list.reduce((a, r) => a + kcalOf(r), 0).toLocaleString(DA)}</b><small>kcal</small></div><div><b>${fmt.pace(isFinite(best) ? best : null)}</b><small>bedste tempo</small></div></div></div>
+    <div class="section-h">${f === "walk" ? "Gåture" : f === "run" ? "Løbeture" : "Alle ture"}</div>
+    ${list.length ? `<div class="card">${list.map((r) => `<button class="row run-row" data-runid="${r.id}">
       <span class="thumb">${routeSVG(r.route, r.walk)}</span>
-      <span class="main"><b>${esc(r.title)}</b><span class="meta">${r.watch ? "⌚ " : ""}${fmt.date(r.date)}</span>
+      <span class="main"><b>${r.walk ? "🚶 " : ""}${esc(r.title)}</b><span class="meta">${r.watch ? "⌚ " : ""}${fmt.date(r.date)}</span>
       <span class="nums"><span><b>${fmt.km(r.distance)}</b> km</span><span>${fmt.clock(r.duration)}</span><span>${fmt.pace(paceOf(r))} /km</span><span>${kcalOf(r)} kcal</span></span></span>
-      <span class="arrow">›</span></button>`).join("")}</div>`];
+      <span class="arrow">›</span></button>`).join("")}</div>`
+    : `<div class="empty" style="padding-top:30px"><div class="ic">${walkF ? "🚶" : "🏃"}</div>Ingen ${walkF ? "gåture" : "løbeture"} endnu.</div>`}`];
 }
 
 // En turs side (pageRun) og Statistik-fanen ligger i stats.js
@@ -570,6 +576,7 @@ $("view").addEventListener("click", (e) => {
   if (d.act === "minus") { DB.target = Math.max(0.5, DB.target - 0.5); save(); App.render(); }
   if (d.act === "plus") { DB.target = Math.min(100, DB.target + 0.5); save(); App.render(); }
   if (d.km) { DB.target = +d.km; save(); App.render(); }
+  if (d.hist) { App.histFilter = d.hist; App.render(); }
   if (d.statsmode) { App.statsMode = d.statsmode; App.render(); }
   if (d.activity) { DB.activity = d.activity; save(); App.render(); }
   if (d.act === "startFree") RunUI.open(new Session({ type: "free", km: DB.target, walk: DB.activity === "walk" }));
